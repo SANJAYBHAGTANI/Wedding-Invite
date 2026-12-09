@@ -152,44 +152,23 @@ document.addEventListener("DOMContentLoaded", () => {
         syncMusicIcon();
     }
 
-    function animateProgress() {
-        // Mobile/touch par thoda tez response ke liye smoothing 0.14 rakhi hai
-        currentT += (targetT - currentT) * 0.14;
-        if (Math.abs(targetT - currentT) < 0.0008) {
-            currentT = targetT;
+    const prewarmReel = currentT >= 1.95 && currentT < 3.25;
+    if (memoriesBgVideo) {
+        if (prewarmReel && memoriesBgVideo.paused) {
+            memoriesBgVideo.muted = true;
+            memoriesBgVideo.play().catch(() => {});
+        } else if (!prewarmReel && !memoriesBgVideo.paused) {
+            memoriesBgVideo.pause();
         }
-
-        const p1 = Math.min(Math.max(currentT, 0), 1);
-        const p2 = Math.min(Math.max(currentT - 1, 0), 1);
-        const p3 = Math.min(Math.max(currentT - 2, 0), 1);
-        const p4 = Math.min(Math.max(currentT - 3, 0), 1);
-
-        const rootStyle = document.documentElement.style;
-        rootStyle.setProperty("--t", currentT.toFixed(4));
-        rootStyle.setProperty("--p1", p1.toFixed(4));
-        rootStyle.setProperty("--p2", p2.toFixed(4));
-        rootStyle.setProperty("--p3", p3.toFixed(4));
-        rootStyle.setProperty("--p4", p4.toFixed(4));
-
-        if (openInvite) {
-            openInvite.classList.toggle("is-hidden-layer", currentT > 0.75);
-        }
-        if (inviteCardScreen) {
-            inviteCardScreen.classList.toggle("is-interactive", currentT > 0.45 && currentT < 1.55);
-        }
-        if (programSummary) {
-            programSummary.classList.toggle("is-interactive", currentT >= 1.5 && currentT < 2.35);
-        }
-
-        const canEnterTail = Date.now() > exitTailCooldown;
-        const showMemories = currentT >= 2.25 && currentT < 3.25;
-        const showTailStack = canEnterTail && currentT >= 3.25;
-
-        syncMemoriesPanel(showMemories);
-        syncTailStack(showTailStack);
-
-        requestAnimationFrame(animateProgress);
     }
+
+
+
+    const showMemories = currentT >= 2.25 && currentT < 3.25;
+    const showTailStack = canEnterTail && currentT >= 3.25;
+
+    syncMemoriesPanel(showMemories);
+    syncTailStack(showTailStack);
     requestAnimationFrame(animateProgress);
 
     window.addEventListener("wheel", (e) => {
