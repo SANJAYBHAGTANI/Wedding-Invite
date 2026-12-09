@@ -1081,6 +1081,44 @@ body.end-page-open #inPlaceStage {
     .Moments-header {
         min-height: 75vh;
     }
+     html,
+    body,
+    .landingPage,
+    .OpenInvite,
+    .inviteCardScreen,
+    .ProgramSummary,
+    .memeories {
+        height: 100dvh;
+        min-height: 100svh;
+    }
+
+    .top-logo {
+        top: calc(env(safe-area-inset-top, 0px) + 14px);
+        left: 16px;
+        font-size: 1.75rem;
+    }
+
+    .motionIcon {
+        top: calc(env(safe-area-inset-top, 0px) + 14px);
+        right: 16px;
+        width: 36px;
+        height: 36px;
+    }
+
+    .invite-content {
+        margin-top: 0;
+        transition-delay: 0.2s;
+    }
+
+    .couple-names {
+        font-size: clamp(2.8rem, 11vw, 4.2rem);
+        margin: 4px 0 12px 0;
+    }
+
+    .scroll-indicator {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+        transition-delay: 0.35s;
+    }
 }
 
 @media (max-width: 420px) {
@@ -1128,3 +1166,4 @@ body.end-page-open #inPlaceStage {
         min-width: 44px;
     }
 }
+
