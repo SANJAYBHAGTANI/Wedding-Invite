@@ -25,7 +25,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const playingIcon = "output-onlinegiftools.gif";
     const pausedIcon = "muteIcon.gif";
 
-    // 0: OpenInvite, 1: inviteCardScreen, 2: ProgramSummary, 3: memories, 4+: Countdown + EndPage linked scroll
     const MAX_T = 4;
     let targetT = 0;
     let currentT = 0;
@@ -33,6 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let memoriesActive = false;
     let tailStageActive = false;
     let bgMusicWasPlayingBeforeVideo = false;
+    let exitTailCooldown = 0;
 
     function syncMusicIcon() {
         if (!musicBtn || !bgMusic) return;
@@ -80,7 +80,6 @@ document.addEventListener("DOMContentLoaded", () => {
         syncVideoAndMusic(isNowActive, memoriesBgVideo, countdownBgVideo);
     }
 
-    // Countdown + EndPage ko ek saath connected rakhta hai taaki scroll beech mein na toote
     function syncTailStack(isNowActive) {
         if (isNowActive === tailStageActive) return;
         tailStageActive = isNowActive;
@@ -96,8 +95,13 @@ document.addEventListener("DOMContentLoaded", () => {
         document.documentElement.classList.toggle("end-page-open", isNowActive);
         document.body.classList.toggle("end-page-open", isNowActive);
 
-        if (!isNowActive) {
-            window.scrollTo(0, 0);
+        if (isNowActive) {
+            window.scrollTo({ top: 0, behavior: "instant" });
+        } else {
+            // Top par scrollTo ke baad thoda cooldown rakhein taaki mobile overscroll/scroll event
+            // turant dobara tailStageActive ko trigger na kare
+            exitTailCooldown = Date.now() + 450;
+            window.scrollTo({ top: 0, behavior: "instant" });
         }
 
         syncVideoAndMusic(isNowActive, countdownBgVideo, memoriesBgVideo);
@@ -149,8 +153,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function animateProgress() {
-        currentT += (targetT - currentT) * 0.095;
-        if (Math.abs(targetT - currentT) < 0.0005) {
+        // Mobile/touch par thoda tez response ke liye smoothing 0.14 rakhi hai
+        currentT += (targetT - currentT) * 0.14;
+        if (Math.abs(targetT - currentT) < 0.0008) {
             currentT = targetT;
         }
 
@@ -173,11 +178,12 @@ document.addEventListener("DOMContentLoaded", () => {
             inviteCardScreen.classList.toggle("is-interactive", currentT > 0.45 && currentT < 1.55);
         }
         if (programSummary) {
-            programSummary.classList.toggle("is-interactive", currentT >= 1.55 && currentT < 2.35);
+            programSummary.classList.toggle("is-interactive", currentT >= 1.5 && currentT < 2.35);
         }
 
+        const canEnterTail = Date.now() > exitTailCooldown;
         const showMemories = currentT >= 2.25 && currentT < 3.25;
-        const showTailStack = currentT >= 3.25;
+        const showTailStack = canEnterTail && currentT >= 3.25;
 
         syncMemoriesPanel(showMemories);
         syncTailStack(showTailStack);
@@ -189,16 +195,19 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("wheel", (e) => {
         if (landingPage && !landingPage.classList.contains("closing")) return;
 
-        // Jab Countdown + EndPage stacked scroll mein hon tab normal scroll chalne dein;
-        // sirf bilkul top par upar scroll karne par memories stage par wapas aayein
         if (tailStageActive) {
-            const atTop = window.scrollY <= 2;
-            if (!(atTop && e.deltaY < 0)) {
+            const atTop = window.scrollY <= 4;
+            if (atTop && e.deltaY < 0) {
+                targetT = 3.15;
+                currentT = 3.15;
+                syncTailStack(false);
+                syncMemoriesPanel(true);
                 return;
             }
+            return;
         }
 
-        if (currentT > 1.85 && currentT < 2.25 && programsContainer) {
+        if (currentT > 1.75 && currentT < 2.25 && programsContainer) {
             const atTop = programsContainer.scrollTop <= 0;
             const atBottom =
                 programsContainer.scrollTop + programsContainer.clientHeight >=
@@ -209,7 +218,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
 
-        const delta = e.deltaY / 850;
+        const delta = e.deltaY / 650;
         targetT = Math.min(Math.max(targetT + delta, 0), MAX_T);
     }, { passive: true });
 
@@ -224,17 +233,22 @@ document.addEventListener("DOMContentLoaded", () => {
         if (touchLastY === null || e.touches.length === 0) return;
 
         const currentY = e.touches[0].clientY;
-        const diffY = touchLastY - currentY;
+        const diffY = touchLastY - currentY; // > 0 means scrolling down, < 0 means scrolling up
         touchLastY = currentY;
 
         if (tailStageActive) {
-            const atTop = window.scrollY <= 2;
-            if (!(atTop && diffY < 0)) {
+            const atTop = window.scrollY <= 6;
+            if (atTop && diffY < -4) {
+                targetT = 3.15;
+                currentT = 3.15;
+                syncTailStack(false);
+                syncMemoriesPanel(true);
                 return;
             }
+            return;
         }
 
-        if (currentT > 1.85 && currentT < 2.25 && programsContainer) {
+        if (currentT > 1.75 && currentT < 2.25 && programsContainer) {
             const atTop = programsContainer.scrollTop <= 0;
             const atBottom =
                 programsContainer.scrollTop + programsContainer.clientHeight >=
@@ -245,7 +259,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
 
-        targetT = Math.min(Math.max(targetT + diffY / 290, 0), MAX_T);
+        // Mobile touch sensitivity badhayi gayi hai taaki 1-2 swipe mein hi panel clear aa jaaye
+        targetT = Math.min(Math.max(targetT + diffY / 185, 0), MAX_T);
     }, { passive: true });
 
     window.addEventListener("touchend", () => {
@@ -271,6 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
         topLogo.addEventListener("click", () => {
             targetT = 0;
             currentT = 0;
+            exitTailCooldown = 0;
             const rootStyle = document.documentElement.style;
             rootStyle.setProperty("--t", "0");
             rootStyle.setProperty("--p1", "0");
@@ -281,7 +297,7 @@ document.addEventListener("DOMContentLoaded", () => {
             syncMemoriesPanel(false);
             syncTailStack(false);
             bgMusicWasPlayingBeforeVideo = false;
-            window.scrollTo(0, 0);
+            window.scrollTo({ top: 0, behavior: "instant" });
             if (programsContainer) programsContainer.scrollTop = 0;
             if (programSummary) programSummary.classList.remove("is-interactive");
             if (inviteCardScreen) inviteCardScreen.classList.remove("is-interactive");

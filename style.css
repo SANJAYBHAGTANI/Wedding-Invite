@@ -463,10 +463,9 @@ body {
     z-index: 4;
 
     transform-origin: center center;
-    /* p2 (1->2) se aata hai, aur p3 (2->3) se dheere-dheere blur + fade hokar hatega */
-    opacity: calc((var(--p2) * var(--p2)) * (1 - (var(--p3) * var(--p3))));
-    filter: blur(calc(((1 - var(--p2)) * 18px) + (var(--p3) * 24px)));
-    transform: scale(calc(1.2 - (var(--p2) * 0.2) - (var(--p3) * 0.12)));
+    opacity: calc(clamp(0, calc(var(--p2) * 1.45), 1) * (1 - (var(--p3) * var(--p3))));
+    filter: blur(calc((pow(max(0, calc(1 - (var(--p2) * 1.35))), 1.6) * 14px) + (var(--p3) * 18px)));
+    transform: scale(calc(1.12 - (clamp(0, calc(var(--p2) * 1.35), 1) * 0.12) - (var(--p3) * 0.08)));
     pointer-events: none;
     will-change: opacity, filter, transform;
 }
@@ -484,7 +483,7 @@ body {
     overflow-y: auto;
     padding-right: 4px;
     scrollbar-width: none;
-
+    -webkit-overflow-scrolling: touch;
     transform: translateY(calc((1 - var(--p2)) * 32px));
     will-change: transform;
 }
