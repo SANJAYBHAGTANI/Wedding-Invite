@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const inviteCardScreen = document.getElementById("inviteCardScreen");
     const programSummary = document.getElementById("ProgramSummary");
     const programsContainer = document.querySelector(".programs-container");
+    const programsBgVideo = document.querySelector(".programs-bg video");
     const memoriesSection = document.getElementById("memoriesSection");
     const memoriesBgVideo = document.getElementById("memoriesBgVideo");
     const countdownSection = document.getElementById("CountdownSection");
@@ -34,50 +35,88 @@ document.addEventListener("DOMContentLoaded", () => {
     let bgMusicWasPlayingBeforeVideo = false;
     let exitTailCooldown = 0;
 
+    let prevProgramActive = null;
+    let prevReelStateKey = "";
+    let prevTailStageActive = null;
+
     function syncMusicIcon() {
         if (!musicBtn || !bgMusic) return;
         musicBtn.src = bgMusic.paused ? pausedIcon : playingIcon;
     }
 
-    async function playUnmutedVideo(videoEl) {
+    function playVideoSafe(videoEl, preferUnmuted = false) {
         if (!videoEl) return;
-        try {
-            videoEl.muted = false;
-            await videoEl.play();
-        } catch (_) {
-            videoEl.muted = true;
-            await videoEl.play().catch(() => {});
+        videoEl.muted = !preferUnmuted;
+        const p = videoEl.play();
+        if (p && typeof p.catch === "function") {
+            p.catch(() => {
+                videoEl.muted = true;
+                const pMuted = videoEl.play();
+                if (pMuted && typeof pMuted.catch === "function") {
+                    pMuted.catch(() => {});
+                }
+            });
         }
     }
 
-    function syncVideoAndMusic(videoActive, activeVideoEl, otherVideoEl) {
+    function pauseVideoSafe(videoEl) {
+        if (videoEl && !videoEl.paused) {
+            videoEl.pause();
+        }
+    }
+
+    function syncVideoAndMusic(videoActive, activeVideoEl, otherVideoEl, preferUnmuted = true) {
         if (videoActive) {
             if (bgMusic && !bgMusic.paused) {
                 bgMusicWasPlayingBeforeVideo = true;
                 bgMusic.pause();
                 syncMusicIcon();
             }
-            if (otherVideoEl) {
-                otherVideoEl.pause();
+            pauseVideoSafe(otherVideoEl);
+            if (activeVideoEl && activeVideoEl.paused) {
+                playVideoSafe(activeVideoEl, preferUnmuted);
             }
-            playUnmutedVideo(activeVideoEl);
         } else {
-            if (activeVideoEl) {
-                activeVideoEl.pause();
-            }
+            pauseVideoSafe(activeVideoEl);
             if (!memoriesActive && !tailStageActive && bgMusicWasPlayingBeforeVideo && bgMusic) {
-                bgMusic.play().catch(() => {});
+                const p = bgMusic.play();
+                if (p && typeof p.catch === "function") p.catch(() => {});
                 syncMusicIcon();
                 bgMusicWasPlayingBeforeVideo = false;
             }
         }
     }
 
-    function syncMemoriesPanel(isNowActive) {
-        if (!memoriesSection || isNowActive === memoriesActive) return;
-        memoriesActive = isNowActive;
-        memoriesSection.classList.toggle("is-interactive", isNowActive);
-        syncVideoAndMusic(isNowActive, memoriesBgVideo, countdownBgVideo);
+    function syncReelStage(prewarm, active) {
+        if (!memoriesSection) return;
+        memoriesSection.classList.toggle("is-interactive", active);
+
+        if (active !== memoriesActive) {
+            memoriesActive = active;
+            syncVideoAndMusic(active, memoriesBgVideo, countdownBgVideo, true);
+            return;
+        }
+
+        if (!active && memoriesBgVideo && !tailStageActive) {
+            if (prewarm) {
+                if (memoriesBgVideo.paused) {
+                    playVideoSafe(memoriesBgVideo, false);
+                }
+            } else {
+                pauseVideoSafe(memoriesBgVideo);
+            }
+        }
+    }
+
+    function syncProgramVideo(active) {
+        if (!programsBgVideo) return;
+        if (active) {
+            if (programsBgVideo.paused) {
+                playVideoSafe(programsBgVideo, false);
+            }
+        } else {
+            pauseVideoSafe(programsBgVideo);
+        }
     }
 
     function syncTailStack(isNowActive) {
@@ -95,16 +134,12 @@ document.addEventListener("DOMContentLoaded", () => {
         document.documentElement.classList.toggle("end-page-open", isNowActive);
         document.body.classList.toggle("end-page-open", isNowActive);
 
-        if (isNowActive) {
-            window.scrollTo({ top: 0, behavior: "instant" });
-        } else {
-            // Top par scrollTo ke baad thoda cooldown rakhein taaki mobile overscroll/scroll event
-            // turant dobara tailStageActive ko trigger na kare
+        if (!isNowActive) {
             exitTailCooldown = Date.now() + 450;
-            window.scrollTo({ top: 0, behavior: "instant" });
         }
+        window.scrollTo({ top: 0, behavior: "instant" });
 
-        syncVideoAndMusic(isNowActive, countdownBgVideo, memoriesBgVideo);
+        syncVideoAndMusic(isNowActive, countdownBgVideo, memoriesBgVideo, true);
     }
 
     function updateCountdown() {
@@ -128,7 +163,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (openBtn && landingPage && openInvite) {
         openBtn.addEventListener("click", () => {
             if (bgMusic) {
-                bgMusic.play().catch(() => {});
+                const p = bgMusic.play();
+                if (p && typeof p.catch === "function") p.catch(() => {});
                 syncMusicIcon();
             }
             landingPage.classList.add("closing");
@@ -141,7 +177,8 @@ document.addEventListener("DOMContentLoaded", () => {
             e.stopPropagation();
             bgMusicWasPlayingBeforeVideo = false;
             if (bgMusic.paused) {
-                bgMusic.play().catch(() => {});
+                const p = bgMusic.play();
+                if (p && typeof p.catch === "function") p.catch(() => {});
             } else {
                 bgMusic.pause();
             }
@@ -152,23 +189,59 @@ document.addEventListener("DOMContentLoaded", () => {
         syncMusicIcon();
     }
 
-    const prewarmReel = currentT >= 1.95 && currentT < 3.25;
-    if (memoriesBgVideo) {
-        if (prewarmReel && memoriesBgVideo.paused) {
-            memoriesBgVideo.muted = true;
-            memoriesBgVideo.play().catch(() => {});
-        } else if (!prewarmReel && !memoriesBgVideo.paused) {
-            memoriesBgVideo.pause();
+    function animateProgress() {
+        currentT += (targetT - currentT) * 0.14;
+        if (Math.abs(targetT - currentT) < 0.0008) {
+            currentT = targetT;
         }
+
+        const p1 = Math.min(Math.max(currentT, 0), 1);
+        const p2 = Math.min(Math.max(currentT - 1, 0), 1);
+        const p3 = Math.min(Math.max(currentT - 2, 0), 1);
+        const p4 = Math.min(Math.max(currentT - 3, 0), 1);
+
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty("--t", currentT.toFixed(4));
+        rootStyle.setProperty("--p1", p1.toFixed(4));
+        rootStyle.setProperty("--p2", p2.toFixed(4));
+        rootStyle.setProperty("--p3", p3.toFixed(4));
+        rootStyle.setProperty("--p4", p4.toFixed(4));
+
+        if (openInvite) {
+            openInvite.classList.toggle("is-hidden-layer", currentT > 0.75);
+        }
+        if (inviteCardScreen) {
+            inviteCardScreen.classList.toggle("is-interactive", currentT > 0.45 && currentT < 1.55);
+        }
+        if (programSummary) {
+            programSummary.classList.toggle("is-interactive", currentT >= 1.5 && currentT < 2.35);
+        }
+
+        const programActive = currentT >= 1.35 && currentT < 2.35;
+        const canEnterTail = Date.now() > exitTailCooldown;
+        const prewarmReel = currentT >= 1.95 && currentT < 3.25;
+        const showMemories = currentT >= 2.25 && currentT < 3.25;
+        const showTailStack = canEnterTail && currentT >= 3.25;
+
+        if (programActive !== prevProgramActive) {
+            prevProgramActive = programActive;
+            syncProgramVideo(programActive);
+        }
+
+        const reelStateKey = `${prewarmReel}-${showMemories}`;
+        if (reelStateKey !== prevReelStateKey) {
+            prevReelStateKey = reelStateKey;
+            syncReelStage(prewarmReel, showMemories);
+        }
+
+        if (showTailStack !== prevTailStageActive) {
+            prevTailStageActive = showTailStack;
+            syncTailStack(showTailStack);
+        }
+
+        requestAnimationFrame(animateProgress);
     }
 
-
-
-    const showMemories = currentT >= 2.25 && currentT < 3.25;
-    const showTailStack = canEnterTail && currentT >= 3.25;
-
-    syncMemoriesPanel(showMemories);
-    syncTailStack(showTailStack);
     requestAnimationFrame(animateProgress);
 
     window.addEventListener("wheel", (e) => {
@@ -179,8 +252,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (atTop && e.deltaY < 0) {
                 targetT = 3.15;
                 currentT = 3.15;
+                prevTailStageActive = false;
+                prevReelStateKey = "true-true";
                 syncTailStack(false);
-                syncMemoriesPanel(true);
+                syncReelStage(true, true);
                 return;
             }
             return;
@@ -212,7 +287,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (touchLastY === null || e.touches.length === 0) return;
 
         const currentY = e.touches[0].clientY;
-        const diffY = touchLastY - currentY; // > 0 means scrolling down, < 0 means scrolling up
+        const diffY = touchLastY - currentY;
         touchLastY = currentY;
 
         if (tailStageActive) {
@@ -220,8 +295,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (atTop && diffY < -4) {
                 targetT = 3.15;
                 currentT = 3.15;
+                prevTailStageActive = false;
+                prevReelStateKey = "true-true";
                 syncTailStack(false);
-                syncMemoriesPanel(true);
+                syncReelStage(true, true);
                 return;
             }
             return;
@@ -238,7 +315,6 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
 
-        // Mobile touch sensitivity badhayi gayi hai taaki 1-2 swipe mein hi panel clear aa jaaye
         targetT = Math.min(Math.max(targetT + diffY / 185, 0), MAX_T);
     }, { passive: true });
 
@@ -248,10 +324,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     window.addEventListener("pointerdown", () => {
         if (memoriesActive && memoriesBgVideo && memoriesBgVideo.muted) {
-            playUnmutedVideo(memoriesBgVideo);
+            playVideoSafe(memoriesBgVideo, true);
         }
         if (tailStageActive && countdownBgVideo && countdownBgVideo.muted) {
-            playUnmutedVideo(countdownBgVideo);
+            playVideoSafe(countdownBgVideo, true);
         }
     }, { passive: true });
 
@@ -266,6 +342,10 @@ document.addEventListener("DOMContentLoaded", () => {
             targetT = 0;
             currentT = 0;
             exitTailCooldown = 0;
+            prevProgramActive = null;
+            prevReelStateKey = "";
+            prevTailStageActive = null;
+
             const rootStyle = document.documentElement.style;
             rootStyle.setProperty("--t", "0");
             rootStyle.setProperty("--p1", "0");
@@ -273,7 +353,8 @@ document.addEventListener("DOMContentLoaded", () => {
             rootStyle.setProperty("--p3", "0");
             rootStyle.setProperty("--p4", "0");
 
-            syncMemoriesPanel(false);
+            syncReelStage(false, false);
+            syncProgramVideo(false);
             syncTailStack(false);
             bgMusicWasPlayingBeforeVideo = false;
             window.scrollTo({ top: 0, behavior: "instant" });
